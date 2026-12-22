@@ -8,11 +8,8 @@ name: update-version
 # scripts/tenantry-version.txt and not in validate.yml.
 
 on:
-  # Sent by a Tenantry release, with client_payload {"package": "core" or "pro", "version": "X.Y.Z"}.
-  repository_dispatch:
-    types: [tenantry-release]
   schedule:
-    - cron: "0 4 * * 1"   # Mondays, 04:00 UTC
+    - cron: "0 4 * * *"   # each day, 04:00 UTC
   workflow_dispatch:
 
 concurrency:
@@ -31,6 +28,9 @@ jobs:
     name: Find the newest Tenantry minor release
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: read   # find the open pull request
     outputs:
       current: ${{ steps.target.outputs.current }}
       version: ${{ steps.target.outputs.version }}
@@ -43,8 +43,7 @@ jobs:
           persist-credentials: false
       - id: target
         env:
-          PACKAGE: ${{ github.event.client_payload.package }}
-          PAYLOAD_VERSION: ${{ github.event.client_payload.version }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           current="$(tr -d '[:space:]' < scripts/tenantry-version.txt)"
           if [[ ! "$current" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
@@ -60,21 +59,6 @@ jobs:
           fi
           # The skills pin Core and Pro to one version, and only an X.Y.0 is sure to exist for both.
           target="${core%.*}.0"
-          # Tenantry Pro's packages are on a private feed, so a Pro release gives its version in the event.
-          case "$PACKAGE" in
-            "" | core) ;;
-            pro)
-              if [[ ! "$PAYLOAD_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-                echo "::error::The tenantry-release event's version is not X.Y.Z: $PAYLOAD_VERSION"
-                exit 1
-              fi
-              target="$(printf '%s\n' "$target" "${PAYLOAD_VERSION%.*}.0" | sort -V | tail -n 1)"
-              ;;
-            *)
-              echo "::error::The tenantry-release event's package is neither core nor pro: $PACKAGE"
-              exit 1
-              ;;
-          esac
           if [[ "$(printf '%s\n' "$current" "$target" | sort -V | tail -n 1)" == "$current" ]]; then
             echo "The skills target $current and the newest minor release is $target, so there is nothing to update."
             exit 0
@@ -89,6 +73,12 @@ jobs:
             author="$(git log -1 --format=%ae FETCH_HEAD)"
             if [[ "$author" != "$BOT_EMAIL" ]]; then
               echo "::notice::$branch has a commit by $author, so it is left as it is."
+              exit 0
+            fi
+            # A daily run leaves its open pull request as it is; a run started by hand builds it afresh from master.
+            if [[ "$GITHUB_EVENT_NAME" == schedule &&
+                  -n "$(gh pr list --head "$branch" --state open --json number --jq '.[0].number // empty')" ]]; then
+              echo "The open pull request from $branch moves the skills to $target already, so there is nothing to update."
               exit 0
             fi
           fi
