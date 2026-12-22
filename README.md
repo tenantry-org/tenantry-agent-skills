@@ -135,12 +135,11 @@ While the docs tags or packages of the release the skills target are not publish
 page name only and the code blocks are not built; each check prints a notice and starts checking on its own once they
 are. `claude plugin validate .` runs Claude Code's own checks.
 
-`.github/workflows/update-version.yml` opens the pull requests described under [Versions](#versions). It runs each
-Monday, and a release workflow can start it with a `tenantry-release` repository_dispatch event whose client_payload is
-`{"package": "core", "version": "0.8.0"}`, or `"pro"` for a Pro release. A Core release that nuget.org does not list
-yet is picked up by the next weekly run. A pull request opened with the workflow's token starts no other workflow, so
-the workflow runs both checks itself. It needs the repository's Actions setting that allows GitHub Actions to create
-pull requests. Once someone pushes to the pull request's branch, later runs leave that branch alone.
+`.github/workflows/update-version.yml` opens the pull requests described under [Versions](#versions). It looks each
+day for a new minor of Tenantry Core on nuget.org, and can be run by hand. A daily run leaves a pull request it opened
+before as it is; a run by hand builds it afresh from master. A pull request opened with the workflow's token starts no
+other workflow, so the workflow runs both checks itself. It needs the repository's Actions setting that allows GitHub
+Actions to create pull requests. Once someone pushes to the pull request's branch, later runs leave that branch alone.
 
 The skills for a new minor can be written ahead of its release on a branch named `tenantry-X.Y`, as `tenantry-0.8` is
 for 0.8.0. Merge master into that branch whenever master moves on, and fast-forward master to it just before or just
