@@ -2,9 +2,9 @@
 name: tenantry-migrate-from-finbuckle
 description: Moves an ASP.NET Core and EF Core app from Finbuckle.MultiTenant to Tenantry, keeping its string tenant ids and TenantId columns. Use when a project references Finbuckle.MultiTenant packages and the user wants Tenantry instead.
 license: Apache-2.0
-compatibility: Written from Tenantry's guide for Finbuckle.MultiTenant 10.1.4 and Tenantry 0.7.
+compatibility: Finbuckle.MultiTenant 8 to 11 (the code shown is from 10.1.4), and Tenantry 0.8 on .NET 10 or 11.
 metadata:
-  tenantry-version: "0.7"
+  tenantry-version: "0.8"
 ---
 
 # Migrate from Finbuckle.MultiTenant to Tenantry
@@ -13,10 +13,14 @@ Work through the steps in order, then the checklist. Most of the work is mechani
 are the tenant store, the indexes Finbuckle adjusted, and code that relied on Finbuckle's mismatch and not-set modes.
 How each Finbuckle type and method maps is in [references/concept-map.md](references/concept-map.md).
 
-These instructions are for Tenantry 0.7 and later; do not move to 0.6, which has isolation gaps that 0.7 fixes
-(https://github.com/tenantry-org/tenantry-core/blob/master/CHANGELOG.md).
+These instructions are for Tenantry 0.8 and later; do not move to 0.7 or earlier, which have isolation gaps that 0.8
+fixes (https://github.com/tenantry-org/tenantry-core/blob/master/CHANGELOG.md).
 
 ## 0. Inventory
+
+Read the Finbuckle version first (`dotnet list package`). The names below are those of versions 8 to 10. Version 11
+renamed many of them and lets ids be of any type: read [references/finbuckle-11.md](references/finbuckle-11.md) before
+step 1. Then look at the type of the `TenantId` columns in the migrations or the database: it decides step 2.
 
 List every Finbuckle package, `using` directive and call (`grep -rn "Finbuckle\|MultiTenant" --include='*.cs' .`,
 leaving out `bin/`, `obj/` and existing migrations), every context and how it gets its tenant, every entity marked
@@ -29,28 +33,35 @@ checklist at the end refers to it.
 ```bash
 dotnet remove package Finbuckle.MultiTenant.AspNetCore
 dotnet remove package Finbuckle.MultiTenant.EntityFrameworkCore
-dotnet add package Tenantry.AspNetCore --version 0.7.0
-dotnet add package Tenantry.EfCore --version 0.7.0
+dotnet add package Tenantry.AspNetCore --version 0.8.0
+dotnet add package Tenantry.EfCore --version 0.8.0
 ```
 
-`--version 0.7.0` makes NuGet install 0.7.0 exactly, the lowest version that satisfies it. If the command fails
-with NU1102, 0.7.0 is not published yet: stop and tell the user. Do not install 0.6, and do not remove `--version`.
-Once it succeeds, update every Tenantry package to the newest 0.7.x patch: `dotnet list package --outdated` lists it,
-and `dotnet add package <name> --version <that patch>` installs it.
+`--version 0.8.0` makes NuGet install 0.8.0 exactly, the lowest version that satisfies it. If the command fails with
+NU1102, stop and tell the user. Do not install an older version, and do not remove `--version`. Once it succeeds, update
+every Tenantry package to the newest 0.8.x patch: `dotnet list package --outdated` lists it, and
+`dotnet add package <name> --version <that patch>` installs it.
 
 Add `Tenantry.Options` for per-tenant options. Remove `Finbuckle.MultiTenant.Identity.EntityFrameworkCore` too if it is
 used, and follow https://tenantry.dev/docs/core/aspnetcore-identity.
 
-## 2. Keep string tenant ids
+## 2. Keep the type of the tenant ids
 
-Finbuckle's ids and its `TenantId` columns are strings. Register `AddTenantry<string>` and the columns and data stay
+Before version 11, Finbuckle's ids and its `TenantId` columns are strings. In 11 they have the type in
+`AddMultiTenant<TTenantInfo, TId>()`: use that type as Tenantry's key everywhere below, in place of `string`. For string
+ids, register `AddTenantry<string>` and the columns and data stay
 as they are. Changing the key type is a separate change with a data migration; do not combine it with this one.
 
 With `string` ids, the database compares `TenantId` under the column's collation, and SQL Server's and MySQL's
 defaults ignore case, so `acme` and `ACME` would be one tenant to the database and two to Tenantry. Each tenant's id
 must be unique under that collation: a store keyed by the id, in the same database, guarantees it, and
-`UseInMemoryStore` refuses two ids that differ only in case. Details: https://tenantry.dev/docs/core/efcore-integration#string-tenant-ids-and-the-databases-collation Finbuckle's EF Core store keys its table by the id, so
+`UseInMemoryStore` refuses two ids that differ only in case. Finbuckle's EF Core store keys its table by the id, so
 it already guarantees this; a configuration or in-memory store of ids that differ only in case must be fixed first.
+
+On SQL Server and MySQL, Tenantry logs warning 2007 (`StringTenantIdCollation`) as it builds the model, naming the
+tenant-owned tables where no collation is set for `TenantId`, its table or the model. Once the ids are known to stay
+distinct under the collation, `tenant.IgnoreWarnings(TenantryWarnings.StringTenantIdCollation)` turns it off.
+Details: https://tenantry.dev/docs/core/efcore-integration#string-tenant-ids-and-the-databases-collation
 
 ## 3. Move the tenant type and the store
 
@@ -146,7 +157,9 @@ What each kind of operation means is in [references/ef-core.md](references/ef-co
 `services.ConfigurePerTenant<TOptions, TTenantInfo>(...)` becomes
 `tenant.ConfigurePerTenant(perTenant => perTenant.Configure<TOptions>((options, t) => ...))` inside `AddTenantry`
 (Tenantry.Options). Code that reads per-tenant values through `IOptions<TOptions>` changes to
-`IOptionsSnapshot<TOptions>`, or `IOptionsMonitor<TOptions>` in a singleton.
+`IOptionsSnapshot<TOptions>`, or `IOptionsMonitor<TOptions>` in a singleton. Tenantry logs warning 2008
+(`OrdinaryOptionsReadAsTenant`) the first time it sees `IOptions<TOptions>` of a per-tenant type read while a tenant is
+current, naming the type: each one it names is a read still to change.
 
 `WithPerTenantAuthentication()` becomes `ConfigurePerTenant` on each scheme's options, such as
 `Configure<OpenIdConnectOptions>("oidc", (o, t) => o.Authority = ...)`, and the tenant is resolved before
@@ -162,8 +175,9 @@ app.UseAuthorization();
 Only authentication goes between `UseTenantResolution()` and `UseTenantry()`. During authentication the tenant is
 current but not yet checked, so auth-time code (`OnValidatePrincipal`, claims transformations) must not grant claims
 from it, write as it, or reissue a cookie with claims from it. Finbuckle refused a cookie signed in under another
-tenant; to keep that, add a `tenant_id` claim at sign-in, validate it with `ValidateTenantAccessByClaim`, and name the
-cookie per tenant. With one cookie name, a request for another tenant now gets `403` on every endpoint there, where
+tenant; to keep that, set the `tenant_id` claim at sign-in with `SetTenantClaim`, which removes any the identity
+provider sent, validate it with `ValidateTenantAccessByClaim`, name the cookie per tenant, and give each tenant's cookies
+keys of their own. With one cookie name, a request for another tenant now gets `403` on every endpoint there, where
 Finbuckle treated the user as signed out; the user stays signed in on their own tenant, and with a `SessionStore`
 their session is also removed. With a cookie name per tenant they are anonymous on the other tenant instead, as under
 Finbuckle. Sessions signed in
@@ -174,13 +188,13 @@ https://tenantry.dev/docs/core/authentication-per-tenant.
 ## 7. Update tests and code that depended on Finbuckle's behaviour
 
 The behaviour that changes is in [references/behaviour-changes.md](references/behaviour-changes.md). The two that break
-tests most often: a query with no tenant now returns no rows instead of throwing, and a write naming another tenant
+tests most often: a query with no tenant now returns no rows instead of throwing (as it already did in Finbuckle 11), and a write naming another tenant
 always throws.
 
 ## Checklist
 
 1. No Finbuckle package or `using` directive is left.
-2. Tenantry is registered with `string` keys.
+2. Tenantry is registered with the key type the `TenantId` columns already have (`string` before Finbuckle 11).
 3. The tenant type implements `ITenantDescriptor<string>`, and the store maps identifiers in `FindByIdentifierAsync`.
 4. The resolvers read the header, claim or route value the clients already send.
 5. `UseTenantry()` runs after `UseAuthentication()` and `UseAuthorization()`; with per-tenant authentication the order

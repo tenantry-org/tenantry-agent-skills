@@ -51,7 +51,7 @@ jobs:
             exit 1
           fi
           # The newest stable Tenantry.Core on nuget.org.
-          core="$(curl -fsSL --retry 3 https://api.nuget.org/v3-flatcontainer/tenantry.core/index.json \
+          core="$(curl --proto '=https' -fsSL --retry 3 https://api.nuget.org/v3-flatcontainer/tenantry.core/index.json \
             | jq -r '.versions[] | select(test("^[0-9]+\\.[0-9]+\\.[0-9]+$"))' | sort -V | tail -n 1)"
           if [[ -z "$core" ]]; then
             echo "::error::nuget.org lists no stable Tenantry.Core version."
@@ -130,7 +130,7 @@ jobs:
           list=scripts/removed-names.txt
           marker='^# .*update-version\.yml'
           grep -q "$marker" "$list" || { echo "::error::$list has no line naming update-version.yml."; exit 1; }
-          core_list="$(curl -fsSL --retry 3 \
+          core_list="$(curl --proto '=https' -fsSL --retry 3 \
             "https://raw.githubusercontent.com/tenantry-org/tenantry-core/v$CORE/eng/common/removed-names.txt")"
           {
             sed "/$marker/q" "$list"

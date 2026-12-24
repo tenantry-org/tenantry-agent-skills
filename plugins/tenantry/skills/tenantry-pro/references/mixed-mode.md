@@ -53,9 +53,14 @@ connects to the database `UseConnectionStrings` returns, and schema tenants' mod
 - `GetIsolation` must be fast and give the same answer for a tenant every time. Moving a tenant to another isolation
   means moving its data, which Tenantry does not do, so branch on something fixed at creation, not on the plan.
 - For `Shared` tenants, every entity type of the context must implement `ITenantEntity<TKey>` or be marked shared with
-  `[SharedAcrossTenants]` or `modelBuilder.Entity<T>().IsSharedAcrossTenants()` (namespace `Tenantry.EfCore`).
+  `[SharedAcrossTenants]` (namespace `Tenantry`) or `modelBuilder.Entity<T>().IsSharedAcrossTenants()`, which needs
+  only `using Microsoft.EntityFrameworkCore;`.
   Otherwise the context throws `TenantIsolationViolationException` (`ModelConfiguration`) for a `Shared` tenant, and the
   host logs a warning at startup naming the types.
+- `UseSchemaPerTenant`, `AddMigrations`, `AddAuditLogging` and Tenantry.Pro.EfCore's provisioning and offboarding
+  steps (`AddDatabaseProvisioning`, `AddSharedDataDeletion` and the others) add that refusal; the health checks and
+  `UseAdminContext` do not. An app that uses none of those adds it with `pro.GuardSharedTenants()`. In mixed mode, a
+  host that registers an EF Core context without it does not start, and the error names that call.
 - Provisioning creates a database only for `Database` tenants and a schema only for `Schema` tenants; offboarding drops
   only what the tenant has, and deletes a `Shared` tenant's rows with `AddSharedDataDeletion<TContext>()`.
 - Migrations and health checks run per distinct database or schema, and once for the shared database's default schema

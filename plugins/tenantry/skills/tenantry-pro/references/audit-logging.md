@@ -37,7 +37,8 @@ public sealed class HttpAuditContextProvider(IHttpContextAccessor http) : IAudit
 {
     public AuditContext GetContext(DbContext context) => new()
     {
-        Actor = http.HttpContext?.User.FindFirstValue(ClaimTypes.NameIdentifier),
+        Actor = http.HttpContext?.User.FindFirstValue(ClaimTypes.NameIdentifier)
+                ?? http.HttpContext?.User.FindFirstValue("sub"),   // JWT bearer with MapInboundClaims = false
         CorrelationId = Activity.Current?.TraceId.ToHexString() ?? http.HttpContext?.TraceIdentifier,
     };
 }

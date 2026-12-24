@@ -341,9 +341,9 @@ function anchors(file) {
 // heading is checked against those docs folders instead: give them the docs of the release the skills target.
 const CORE_PAGES = new Set([
   'index', 'access-control', 'ai-agents', 'analyzers', 'aot-and-trimming', 'aspnetcore-identity', 'aspnetcore-integration',
-  'authentication-per-tenant', 'caching', 'changelog', 'compatibility', 'core-concepts', 'diagnostics',
-  'efcore-advanced', 'efcore-integration', 'getting-started', 'http-propagation', 'migrating-from-finbuckle',
-  'non-http-hosts', 'per-tenant-options', 'tenant-resolution', 'tenant-stores', 'testing', 'troubleshooting',
+  'authentication-per-tenant', 'caching', 'changelog', 'choosing-isolation', 'compatibility', 'core-concepts', 'diagnostics',
+  'efcore-advanced', 'efcore-integration', 'getting-started', 'graphql', 'http-propagation', 'migrating-from-finbuckle',
+  'non-http-hosts', 'per-tenant-options', 'production-checklist', 'tenant-resolution', 'tenant-stores', 'testing', 'troubleshooting',
 ]);
 const PRO_PAGES = new Set([
   'index', 'audit-logging', 'background-jobs', 'changelog', 'compatibility', 'database-per-tenant',
@@ -392,6 +392,11 @@ if (coreRemovedNamesFile && existsSync(coreRemovedNamesFile)) {
 }
 
 function checkRemovedNames(file, line, number) {
+  // Tenantry 0.8 supports .NET 10 and later. A line may name an older version only to say it must be upgraded.
+  if (file.includes(`${sep}plugins${sep}`)) {
+    if (/\.NET (8|9)\b|\bnet(8|9)\.0\b/.test(line) && !/upgrade|move/i.test(line))
+      error(file, `line ${number} names a .NET version that Tenantry no longer supports`);
+  }
   for (const { name, replacement, pattern } of removedNames) {
     if (pattern.test(line)) {
       error(file, `line ${number} names ${name}, which Tenantry no longer has${replacement ? `; use ${replacement}` : ''}`);

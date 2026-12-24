@@ -9,8 +9,8 @@ user's own.
 ```bash
 dotnet new webapi -o src/MyApp
 cd src/MyApp
-dotnet add package Tenantry.AspNetCore --version 0.7.0
-dotnet add package Tenantry.EfCore --version 0.7.0
+dotnet add package Tenantry.AspNetCore --version 0.8.0
+dotnet add package Tenantry.EfCore --version 0.8.0
 dotnet add package Microsoft.EntityFrameworkCore.Sqlite        # or SqlServer, Npgsql
 dotnet add package Microsoft.EntityFrameworkCore.Design        # for dotnet ef
 dotnet add package Microsoft.AspNetCore.Authentication.JwtBearer
@@ -59,6 +59,18 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         modelBuilder.Entity<WorkItem>().HasIndex(i => new { i.TenantId, i.ProjectId });
     }
 }
+
+public static class AppDataRegistration
+{
+    // The one registration of the context, which Program.cs and the isolation test both call.
+    public static IServiceCollection AddAppDbContext(
+        this IServiceCollection services, Action<DbContextOptionsBuilder> database) =>
+        services.AddDbContext<AppDbContext>(options =>
+        {
+            database(options);
+            options.UseTenantry();
+        });
+}
 ```
 
 ## Program.cs
@@ -83,9 +95,8 @@ builder.Services.AddTenantry<Guid>(tenant => tenant
         new TenantDescriptor<Guid> { TenantId = Guid.Parse("5b7e9a20-1c4d-4e8f-b2a6-7d3e1f9c0a02"), Name = "Globex" },
     ]));
 
-builder.Services.AddDbContext<AppDbContext>(options => options
-    .UseSqlite(builder.Configuration.GetConnectionString("App") ?? "Data Source=app.db")
-    .UseTenantry());
+builder.Services.AddAppDbContext(options => options
+    .UseSqlite(builder.Configuration.GetConnectionString("App") ?? "Data Source=app.db"));
 
 var app = builder.Build();
 
@@ -126,7 +137,7 @@ tenant entity must not implement `ITenantEntity<TKey>`. See https://tenantry.dev
 dotnet new xunit -o tests/MyApp.Tests
 dotnet add tests/MyApp.Tests reference src/MyApp
 dotnet add tests/MyApp.Tests package Microsoft.EntityFrameworkCore.Sqlite --version <the app's EF Core version>
-dotnet add tests/MyApp.Tests package Tenantry.EfCore --version 0.7.0
+dotnet add tests/MyApp.Tests package Tenantry.EfCore --version 0.8.0
 ```
 
 ```csharp
@@ -154,7 +165,7 @@ public sealed class TenantIsolationTests
         await connection.OpenAsync();
         await using var services = new ServiceCollection()
             .AddTenantry<Guid>(tenant => tenant.UseInMemoryStore([TenantA, TenantB]))
-            .AddDbContext<AppDbContext>(options => options.UseSqlite(connection).UseTenantry())
+            .AddAppDbContext(options => options.UseSqlite(connection))   // the app's own registration
             .BuildServiceProvider(validateScopes: true);
         var scopes = services.GetRequiredService<ITenantScopeFactory<Guid>>();
 
@@ -190,6 +201,9 @@ public sealed class TenantIsolationTests
 }
 ```
 
-The `tenantry-add-to-existing-app` skill's isolation test splits these checks into separate tests and adds the
-cross-tenant write; either shape works. To test requests with tokens, see
+Remove `options.UseTenantry()` from `AddAppDbContext` and run it: it must fail. Put the call back. A test that registers
+the context again itself passes whatever the app does.
+
+Then add the cross-tenant write from the `tenantry-add-to-existing-app` skill's
+[isolation test](../../tenantry-add-to-existing-app/references/isolation-test.md). To test requests with tokens, see
 https://tenantry.dev/docs/core/testing#requests-webapplicationfactory.

@@ -13,10 +13,27 @@ The examples test a handler class that the worker calls for each message. If the
 dotnet new xunit -o tests/MyWorker.Tests
 dotnet add tests/MyWorker.Tests reference src/MyWorker
 dotnet add tests/MyWorker.Tests package Microsoft.EntityFrameworkCore.Sqlite --version <the app's EF Core version>
-dotnet add tests/MyWorker.Tests package Tenantry.EfCore --version 0.7.0
+dotnet add tests/MyWorker.Tests package Tenantry.EfCore --version 0.8.0
 ```
 
 ## The test
+
+`AddAppDbContext` is the app's own method that registers the context with `UseTenantry()`, and `Program.cs` calls it too.
+If the app registers its context inline, move the registration into such a method first. A test with its own
+`AddDbContext(... .UseTenantry())` passes even when the app's registration has no `UseTenantry()`:
+
+```csharp
+public static class AppDataRegistration
+{
+    public static IServiceCollection AddAppDbContext(
+        this IServiceCollection services, Action<DbContextOptionsBuilder> database) =>
+        services.AddDbContext<AppDbContext>(options =>
+        {
+            database(options);
+            options.UseTenantry();
+        });
+}
+```
 
 Replace `AppDbContext`, `Invoice`, `InvoiceHandler`, `InvoiceRequested` and `Guid` with the app's own, and add a
 `using` for the app's namespace.
@@ -77,7 +94,7 @@ public sealed class InvoiceWorkTests
         var services = new ServiceCollection()
             .AddLogging()
             .AddTenantry<Guid>(tenant => tenant.UseInMemoryStore([TenantA, TenantB]))
-            .AddDbContext<AppDbContext>(options => options.UseSqlite(connection).UseTenantry())
+            .AddAppDbContext(options => options.UseSqlite(connection))   // the app's own registration
             .AddScoped<InvoiceHandler>()
             .BuildServiceProvider(validateScopes: true);
 

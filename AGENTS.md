@@ -2,15 +2,15 @@
 
 Instructions for adding Tenantry, a multi-tenancy library for ASP.NET Core and EF Core, to a .NET application. This
 file holds the same guidance as the skills in [plugins/tenantry/skills](plugins/tenantry/skills), in one place, for
-agents that do not load skills. It is for Tenantry 0.7 and later (`Tenantry.Core`, `Tenantry.EfCore`,
-`Tenantry.AspNetCore`) and Tenantry Pro 0.7 and later.
+agents that do not load skills. It is for Tenantry 0.8 and later (`Tenantry.Core`, `Tenantry.EfCore`,
+`Tenantry.AspNetCore`) and Tenantry Pro 0.8 and later.
 
-Check the version first with `dotnet list package`. If a project references Tenantry 0.6 or earlier, upgrade every
-Tenantry package to 0.7 before anything else: 0.6 has isolation gaps that 0.7 fixes, and some names used here do not
-exist in it (https://github.com/tenantry-org/tenantry-core/blob/master/CHANGELOG.md). Add packages with
-`--version 0.7.0`, which makes NuGet install 0.7.0 exactly. If the command fails with NU1102, 0.7.0 is not published
-yet: stop and tell the user; do not install 0.6 and do not remove `--version`. Once it succeeds, update every Tenantry
-package to the newest 0.7.x patch that `dotnet list package --outdated` lists.
+Check the version first with `dotnet list package`. If a project references Tenantry 0.7 or earlier, upgrade every
+Tenantry package to 0.8 before anything else: 0.7 and earlier have isolation gaps that 0.8 fixes, and some names used
+here do not exist in them (https://github.com/tenantry-org/tenantry-core/blob/master/CHANGELOG.md). Add packages with
+`--version 0.8.0`, which makes NuGet install 0.8.0 exactly. If the command fails with NU1102, stop and tell the user;
+do not install an older version and do not remove `--version`. Once it succeeds, update every Tenantry package to the
+newest 0.8.x patch that `dotnet list package --outdated` lists.
 
 ## How Tenantry isolates data
 
@@ -61,10 +61,11 @@ package to the newest 0.7.x patch that `dotnet list package --outdated` lists.
    identifies the customer on a request today; authentication and claims; raw SQL and `IgnoreQueryFilters`; background
    work.
 2. Use the existing owner id's type as `TKey`. Install `Tenantry.AspNetCore` and `Tenantry.EfCore` with
-   `--version 0.7.0`. With `string` ids, each tenant's id must be unique under the `TenantId` column's collation
+   `--version 0.8.0`. With `string` ids, each tenant's id must be unique under the `TenantId` column's collation
    (SQL Server's and MySQL's defaults ignore case): a store keyed by the id in the same database guarantees it, and
-   `UseInMemoryStore` refuses ids that differ only in case
-   (https://tenantry.dev/docs/core/efcore-integration#string-tenant-ids-and-the-databases-collation).
+   `UseInMemoryStore` refuses ids that differ only in case. On SQL Server and MySQL, warning 2007
+   (`StringTenantIdCollation`) names the tenant-owned tables where no collation is set for `TenantId`, its table or
+   the model (https://tenantry.dev/docs/core/efcore-integration#string-tenant-ids-and-the-databases-collation).
 3. Write a store over the existing organisations table, or start with `UseInMemoryStore`. The registry entity must not
    implement `ITenantEntity<TKey>`:
 
@@ -137,7 +138,7 @@ package to the newest 0.7.x patch that `dotnet list package --outdated` lists.
    text. Afterwards, check no row names a tenant the store does not have.
 8. Fix what breaks: remove code that set the owner id by hand; load entities before changing them instead of
    `Update(new Entity { Id = id })`; add the tenant predicate to raw SQL (`WHERE "TenantId" =
-   {tenants.CurrentTenantId}`).
+   {tenants.RequiredTenant.TenantId}`).
 9. Write the isolation test (below), then run `dotnet build`, `dotnet test`, and the app with two tenants.
 
 The full procedure, with references for stores, resolution, entities and the test:
@@ -202,8 +203,9 @@ app.UseAuthorization();      // sees only a tenant the validators allowed
   tenant is then anonymous on another.
 - The refusal is the safety net: a signed-in user whose tenant the validators refuse gets the whole request refused
   (`403`), every local cookie scheme signed out, and a response with no cookies set after `UseTenantResolution()` and
-  no sign-out redirect. `OnSigningOut` handlers run on these refusals; they are not a logout the user asked for.
-  Events 1014 (the order check cannot work on this ASP.NET Core) and 1015 (a sign-out failed) log what went wrong.
+  no sign-out redirect. `OnRejected` runs for it too. `OnSigningOut` handlers run on these refusals; they are not a
+  logout the user asked for. Events 1014 (the order check cannot work on this ASP.NET Core) and 1015 (a sign-out
+  failed) log what went wrong.
 - With OpenID Connect, take the tenant from the host, subdomain or route: the provider's redirect to `/signin-oidc`
   carries no header. With one shared cookie name, the sign-in endpoint is `AllowMissingTenant()`, takes the tenant
   from the request and stays after `UseTenantResolution()`. Middleware before `UseTenantResolution()` must not store
@@ -215,7 +217,10 @@ and https://tenantry.dev/docs/core/authentication-per-tenant.
 ## A new app
 
 Decide the host (API, worker, or both), the key type, resolution and access validation, the store, and shared database
-or database per tenant. Then follow the steps above from step 2, with no migration backfill. A complete API and worker:
+or database per tenant. With the .NET 10 SDK, `dotnet new install Tenantry.Templates@0.8.0` and then
+`dotnet new tenantry-api` or `dotnet new tenantry-worker` give a starting project (`net10.0`, `string` ids, an
+in-memory store, SQLite) to change to those answers. Then follow the steps above from step 2, with no migration
+backfill. A complete API and worker:
 [plugins/tenantry/skills/tenantry-new-app](plugins/tenantry/skills/tenantry-new-app/SKILL.md).
 
 ## Workers, jobs, console and desktop apps
@@ -273,17 +278,21 @@ contexts without `UseTenantry()`; unmarked types whose rows belong to a tenant; 
 reachable `IgnoreQueryFilters()`; caller-controlled resolution without validation; pipeline order; descriptors built
 from input passed to `CreateScope` or `MakeCurrent`; plain DI scopes in background work; `OnMissingTenant` relaxed for
 every context; `string` tenant ids that the `TenantId` column's collation takes for one another; unique indexes
-without `TenantId`; caches keyed without the tenant; and a missing isolation test. The
-full list: [checks.md](plugins/tenantry/skills/tenantry-audit-isolation/references/checks.md).
+without `TenantId`; caches keyed without the tenant; SignalR hubs and Blazor Server circuits without Tenantry's check;
+and a missing isolation test. The full list:
+[checks.md](plugins/tenantry/skills/tenantry-audit-isolation/references/checks.md).
 
 ## Tenantry Pro
 
 A paid package from a private feed, with a licence key read from `Tenantry:License`. It adds, inside
-`tenant.UsePro(pro => ...)`: `UseSchemaPerTenant` (SQL Server, PostgreSQL), `UseMixedMode`, provisioning and
-offboarding (`AddDatabaseProvisioning`, `AddSchemaProvisioning`, `AddMigrations`, `AddSeeder`,
-`ITenantProvisioner<TKey>`, `ITenantDeprovisioner<TKey>`), `app.RunTenantMigrationsIfRequestedAsync(args)` for
-`dotnet run -- migrate-tenants`, `AddHangfirePropagation`, `AddQuartzPropagation`, `AddMassTransitPropagation`,
-`AddRebusPropagation`, `AddAuditLogging` and `CacheConnectionStrings`. Installation and each feature:
+`tenant.UsePro(pro => ...)`: `UseSchemaPerTenant` (SQL Server, PostgreSQL), `UseMixedMode` (with
+`GuardSharedTenants` unless the app adds `UseSchemaPerTenant`, `AddMigrations`, `AddAuditLogging` or one of
+Tenantry.Pro.EfCore's provisioning and offboarding steps; the health checks and `UseAdminContext` do not count),
+provisioning and offboarding (`AddDatabaseProvisioning`, `AddSchemaProvisioning`, `AddMigrations`,
+`AddProvisioningStep`, `ITenantProvisioner<TKey>`, whose `ProvisionAsync` takes the call that activates the tenant,
+`ITenantDeprovisioner<TKey>`), `app.RunTenantMigrationsIfRequestedAsync(args)` for `dotnet run -- migrate-tenants`,
+`AddHangfirePropagation`, `AddQuartzPropagation`, `AddMassTransitPropagation`, `AddRebusPropagation`,
+`BroadcastInvalidationsOverMassTransit`, `AddAuditLogging` and `CacheConnectionStrings`. Installation and each feature:
 [plugins/tenantry/skills/tenantry-pro](plugins/tenantry/skills/tenantry-pro/SKILL.md) and
 https://tenantry.dev/docs/pro/installation.
 

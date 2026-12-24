@@ -20,9 +20,6 @@ not call.
 dotnet add tests/MyApp.Tests package Microsoft.AspNetCore.Mvc.Testing --version <the app's ASP.NET Core version>
 ```
 
-On .NET 8 and 9, add `public partial class Program;` at the end of the app's `Program.cs` so the test can name it
-(.NET 10 makes the generated `Program` public).
-
 ## The test
 
 The example is for an app that resolves the tenant from an `org_id` claim, reads its connection string from
