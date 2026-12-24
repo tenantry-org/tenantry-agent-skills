@@ -19,6 +19,10 @@ For a database per tenant, the context is registered with Core's `UseConnectionS
 
 For a schema per tenant, use `AddSchemaProvisioning<AppDbContext>()` in place of `AddDatabaseProvisioning`.
 
+Provisioning fails when another tenant in the store uses the same database or schema: correct the connection string or
+`GetSchemaName`. Set `o.AllowSharedDatabase` in `AddDatabaseProvisioning`, or `o.AllowSharedSchema` in
+`AddSchemaProvisioning`, only when the user says that those tenants share one on purpose.
+
 The provisioner does not add the tenant to the store. Add it first, not yet active, then provision it and pass the
 call that makes it active:
 
