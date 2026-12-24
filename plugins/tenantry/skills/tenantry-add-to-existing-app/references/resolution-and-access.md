@@ -100,7 +100,7 @@ files and other middleware that must not resolve a tenant go before it.
 ## Authentication settings per tenant
 
 When tenants sign in with settings of their own (an `Authority`, client id or cookie name), set them per scheme with
-`ConfigurePerTenant` from `Tenantry.Options` (`dotnet add package Tenantry.Options --version 0.7.0`), and resolve the
+`ConfigurePerTenant` from `Tenantry.Options` (`dotnet add package Tenantry.Options --version 0.8.0`), and resolve the
 tenant before authentication:
 
 ```csharp
@@ -119,27 +119,62 @@ code that runs during authentication (`OnTokenValidated`, `OnValidatePrincipal`,
 grant claims, roles or permissions from the current tenant, must not write as it, and must not renew or reissue a
 cookie with claims taken from it.
 
-Cookies of every tenant decrypt with the app's one key ring. Add a `tenant_id` claim at sign-in and validate it
-(`ValidateTenantAccessByClaim("tenant_id")`), and name the cookie per tenant, so a user of one tenant is simply
-anonymous on another:
+By default the cookies of every tenant decrypt with the app's one key ring. Do all four of these:
+
+- Name the cookie per tenant, so a user of one tenant is simply anonymous on another.
+- Protect each tenant's cookies, and its remote sign-ins, with keys of its own.
+- Set the `tenant_id` claim yourself in `OnTicketReceived`, with `SetTenantClaim`, which removes any the identity
+  provider sent. Never keep a tenant claim from a provider that a tenant runs: that tenant decides what its tokens say,
+  so its users could claim to belong to any other tenant.
+- Validate the claim with `ValidateTenantAccessByClaim("tenant_id")`.
 
 ```csharp
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+using Microsoft.AspNetCore.DataProtection;
+using Tenantry;
 
-tenant.ConfigurePerTenant(perTenant => perTenant
-    .Configure<CookieAuthenticationOptions>(CookieAuthenticationDefaults.AuthenticationScheme, (o, t) =>
-        o.Cookie.Name = $".App.{t.TenantId}"));
+builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+    .AddCookie()
+    .AddOpenIdConnect(o => o.Events.OnTicketReceived = context =>
+    {
+        var current = context.HttpContext.RequestServices.GetRequiredService<ITenantContext<Guid>>();
+        if (current.HasTenant)
+            context.Principal!.SetTenantClaim(current.CurrentTenantId);
+        else
+            context.Fail("The sign-in names no tenant.");
+        return Task.CompletedTask;
+    });
+
+builder.Services.AddTenantry<Guid>(tenant => tenant
+    .ResolveFromSubdomain(o => o.BaseDomains.Add("example.com"))
+    .UseStore<OrganisationTenantStore>()
+    .ValidateTenantAccessByClaim("tenant_id")
+    .ConfigurePerTenant(perTenant => perTenant
+        .Configure<CookieAuthenticationOptions>(CookieAuthenticationDefaults.AuthenticationScheme, (o, t, services) =>
+        {
+            o.Cookie.Name = $".App.{t.TenantId}";
+            o.DataProtectionProvider = services.GetRequiredService<IDataProtectionProvider>()
+                .CreateProtector("tenant", t.TenantId.ToString());
+        })
+        .Configure<OpenIdConnectOptions>(OpenIdConnectDefaults.AuthenticationScheme, (o, t, services) =>
+            o.DataProtectionProvider = services.GetRequiredService<IDataProtectionProvider>()
+                .CreateProtector("tenant", t.TenantId.ToString()))));   // and the tenant's Authority and client id
 ```
+
+When several tenants share one provider, the claim says which tenant the user signed in at, not that they belong to it:
+also look the user up in the tenant's members before accepting the sign-in.
 
 With ASP.NET Core Identity, name each of its four cookie schemes this way: `IdentityConstants.ApplicationScheme`,
 `ExternalScheme`, `TwoFactorRememberMeScheme` and `TwoFactorUserIdScheme`.
 
-The cookie name is the recommended set-up; Tenantry's refusal is the safety net. When the validators refuse a tenant
+Tenantry's refusal is the safety net. When the validators refuse a tenant
 that was current during authentication and the request has a signed-in user, the whole request is refused (`403` by
-default) on every endpoint, sign-in pages included. Tenantry signs out every scheme that signs out locally (each
-cookie scheme), so `OnSigningOut` handlers run on these refusals: do not treat them as a logout the user asked for. The
-response carries no cookies set after `UseTenantResolution()` and no sign-out redirect. A failed sign-out logs event
-1015; event 1014 at startup means the authorization-order check no longer works on that ASP.NET Core version.
+default) on every endpoint, sign-in pages included, and `OnRejected` runs for it as for any other rejection. Tenantry
+signs out every scheme that signs out locally (each cookie scheme), so `OnSigningOut` handlers run on these refusals: do
+not treat them as a logout the user asked for. The response carries no cookies set after `UseTenantResolution()` and no
+sign-out redirect. A failed sign-out logs event 1015; event 1014 at startup means the authorization-order check no
+longer works on that ASP.NET Core version.
 
 Three more points from Core's docs:
 

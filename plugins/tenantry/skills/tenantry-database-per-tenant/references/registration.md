@@ -1,7 +1,7 @@
 # Registration: `UseConnectionStrings` and `AddDbContextPerTenantDatabase`
 
 This file holds every registration detail of a database per tenant, so it is the one place to update if the
-registration changes. It describes Tenantry 0.7.
+registration changes. It describes Tenantry 0.8.
 
 ```csharp
 using Microsoft.EntityFrameworkCore;
@@ -13,7 +13,7 @@ builder.Services.AddTenantry<string>(tenant => tenant
     .UseStore<AppTenantStore>()
     .UseConnectionStrings(options =>
         options.GetConnectionString = t => $"Server=db;Database=app_{t.TenantId};Integrated Security=true")
-    .AddDbContextPerTenantDatabase<AppDbContext>((sp, options) => options.UseSqlServer(), pooled: true));
+    .AddDbContextPerTenantDatabase<AppDbContext>((sp, options) => options.UseSqlServer(), database => database.Pooled = true));
 ```
 
 ## `UseConnectionStrings`
@@ -40,8 +40,8 @@ tenant.UseConnectionStrings(sp => new VaultConnectionStrings(sp.GetRequiredServi
   connection, so only asynchronous EF Core calls (`ToListAsync`, `SaveChangesAsync`) work on it; a synchronous one
   throws `InvalidOperationException`.
 - A provider of your own implements `ITenantConnectionStringProvider<TKey>` and returns `false` from
-  `CanGetSynchronously` if it can only read asynchronously. It must be a singleton: the first context created throws
-  when it is scoped or transient. Create a scope inside it for any scoped service it needs.
+  `CanGetSynchronously` if it can only read asynchronously. It must be a singleton: the host refuses to start when it
+  is scoped or transient. Create a scope inside it for any scoped service it needs.
 - To cache or log, wrap whichever provider is registered:
   `tenant.DecorateConnectionStrings((sp, inner) => new LoggingConnectionStrings(inner))`.
 
@@ -58,21 +58,24 @@ It also registers, as singletons:
 public static ITenantBuilder AddDbContextPerTenantDatabase<TContext>(
     this ITenantBuilder builder,
     Action<IServiceProvider, DbContextOptionsBuilder> configure,
-    bool pooled = false,
-    int poolSize = 1024)
+    Action<TenantDatabaseOptions>? configureContexts = null)
     where TContext : DbContext
 ```
 
 - Call `UseConnectionStrings` first, or it throws `InvalidOperationException`.
 - Configure the provider without a connection string (`options.UseSqlServer()`, `UseNpgsql()`, `UseSqlite()`).
-  Tenantry sets each context's connection string when the context, or a pooled context's lease, is handed out.
+  Tenantry puts each tenant's connection string into the options, so a provider that builds a data source from them
+  (Npgsql with mapped enums or NodaTime) builds one for each tenant's database.
 - It registers a scoped `TContext` and an `IDbContextFactory<TContext>`. Use it instead of `AddDbContext`,
   `AddDbContextPool`, `AddDbContextFactory` or `AddPooledDbContextFactory` for that context, and register the
   context only this way.
 - It applies `UseTenantry()` before your `configure` callback. `SaveChanges` interceptors you add in the callback run
   after Tenantry's: they see new entities already stamped, and their changes are not checked.
-- `pooled: true` pools contexts as `AddDbContextPool` does, so the context needs a single constructor that takes only
-  its options. Unpooled, it can take other services.
+- `Pooled = true` pools contexts as `AddDbContextPool` does, with a pool for each tenant database (`PoolSize`, 1024 by
+  default), so the context needs a constructor that takes only its options and must keep no state between leases.
+  Unpooled, it can take other services.
+- `MaxCachedDatabases` (1000 by default) bounds how many databases' options and pools are kept in memory. It does not
+  limit how many tenants there can be.
 - Creating a context with no current tenant throws `TenantNotResolvedException`. `dotnet ef` therefore needs a
   design-time factory (see [migrations.md](migrations.md)).
 - It returns `ITenantBuilder` without its key type, so put it last in a chain or call it as a statement of its own.

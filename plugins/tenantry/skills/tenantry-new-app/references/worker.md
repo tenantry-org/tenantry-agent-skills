@@ -8,8 +8,8 @@ id), and the worker runs it with `ITenantScopeFactory<TKey>.RunInScopeAsync`.
 ```bash
 dotnet new worker -o src/MyWorker
 cd src/MyWorker
-dotnet add package Tenantry.Core --version 0.7.0
-dotnet add package Tenantry.EfCore --version 0.7.0
+dotnet add package Tenantry.Core --version 0.8.0
+dotnet add package Tenantry.EfCore --version 0.8.0
 dotnet add package Microsoft.EntityFrameworkCore.Sqlite        # or your provider
 ```
 
@@ -27,9 +27,8 @@ builder.Services.AddTenantry<Guid>(tenant => tenant.UseInMemoryStore(
     new TenantDescriptor<Guid> { TenantId = Guid.Parse("5b7e9a20-1c4d-4e8f-b2a6-7d3e1f9c0a02"), Name = "Globex" },
 ]));
 
-builder.Services.AddDbContext<AppDbContext>(options => options
-    .UseSqlite(builder.Configuration.GetConnectionString("App") ?? "Data Source=worker.db")
-    .UseTenantry());
+builder.Services.AddAppDbContext(options => options
+    .UseSqlite(builder.Configuration.GetConnectionString("App") ?? "Data Source=worker.db"));
 
 builder.Services.AddScoped<InvoiceHandler>();
 builder.Services.AddHostedService<InvoiceConsumer>();
@@ -83,8 +82,8 @@ public sealed class InvoiceConsumer(IInvoiceQueue queue, ITenantScopeFactory<Gui
 }
 ```
 
-`Invoice` is a `TenantEntity<Guid>` and `AppDbContext` a plain
-`DbContext`, as in [api.md](api.md).
+`Invoice` is a `TenantEntity<Guid>`, `AppDbContext` a plain `DbContext`, and `AddAppDbContext` the app's one registration
+of it with `UseTenantry()`, which the test calls too. All three are as in [api.md](api.md).
 
 The rules for scopes, loops over every tenant, consumers whose framework opens the DI scope, and the test for this
 worker are in the `tenantry-non-http` skill.

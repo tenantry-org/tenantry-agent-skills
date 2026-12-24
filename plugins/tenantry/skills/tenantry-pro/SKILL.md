@@ -2,9 +2,9 @@
 name: tenantry-pro
 description: Sets up Tenantry Pro, the paid add-on to Tenantry Core. Use only when the project references Tenantry.Pro, or the user asks about Tenantry Pro, a schema per tenant, mixed isolation (some tenants on their own database or schema, others shared) or a Tenantry licence key.
 license: Apache-2.0
-compatibility: Tenantry Pro 0.7 with Tenantry Core 0.7, .NET 8, 9 or 10. Needs a Tenantry Pro subscription.
+compatibility: Tenantry Pro 0.8 with Tenantry Core 0.8, .NET 10 or 11. Needs a Tenantry Pro subscription.
 metadata:
-  tenantry-version: "0.7"
+  tenantry-version: "0.8"
 ---
 
 # Tenantry Pro
@@ -28,22 +28,23 @@ Pro runs inside the Core registration: keep `AddTenantry`, the resolvers and the
 | The tenant carried into Hangfire or Quartz.NET jobs, or MassTransit or Rebus messages | Put the id in the job and use `RunInScopeAsync` | `pro.AddHangfirePropagation()` and the others | [background-jobs.md](references/background-jobs.md) |
 | A job that runs once for every tenant, or periodically | A loop over `ITenantLookup<TKey>` | `TenantBackgroundService<TKey>`, `PeriodicTenantBackgroundService<TKey>` | [background-jobs.md](references/background-jobs.md) |
 | An audit log of every insert, update and delete, with the tenant | No | `pro.AddAuditLogging(...)` | [audit-logging.md](references/audit-logging.md) |
+| A tenant invalidated on every instance of the app, over MassTransit | `BroadcastInvalidations` with a channel of your own | `pro.BroadcastInvalidationsOverMassTransit()` | [background-jobs.md](references/background-jobs.md#invalidating-a-tenant-on-every-instance) |
 | Connection strings read from a secrets store, cached per tenant | Wrap the provider yourself | `pro.CacheConnectionStrings()` | [connection-string-caching.md](references/connection-string-caching.md) |
 | Health checks for every tenant database | No | `Tenantry.Pro.EfCore` health checks | https://tenantry.dev/docs/pro/health-checks |
 
 ## Install
 
-Installing Pro needs the subscription's feed credentials and licence key: follow
+Installing Pro needs a feed token and the licence key, both from the subscription's Pro access page: follow
 [references/installation.md](references/installation.md). In short: a committed `nuget.config` that maps
-`Tenantry.Pro` and `Tenantry.Pro.*` to the private GitHub Packages feed, two environment variables for the feed
-credentials (`TENANTRY_GITHUB_USERNAME`, `TENANTRY_GITHUB_PAT`), and the licence key in the `Tenantry:License`
+`Tenantry.Pro` and `Tenantry.Pro.*` to the package feed at tenantry.dev, the feed token in the `TENANTRY_FEED_TOKEN`
+environment variable (a secret in CI, a build secret in Docker), and the licence key in the `Tenantry:License`
 setting, kept out of source control. Never write the token or the key into a committed file.
 
 ## Steps for any Pro feature
 
 1. Confirm the subscription, then set up the feed and the key as in the installation reference.
-2. Add the packages the feature needs (`Tenantry.Pro`, plus `Tenantry.Pro.EfCore` for schemas, provisioning, migrations
-   and audit, or the integration package for a job or message library).
+2. Add the packages the feature needs (`Tenantry.Pro`, plus `Tenantry.Pro.EfCore` for schemas, mixed mode with EF Core,
+   provisioning, migrations and audit, or the integration package for a job or message library).
 3. Add `tenant.UsePro(pro => ...)` to the existing `AddTenantry` call, with the feature's registration from its
    reference. Methods that take a context type (`AddDatabaseProvisioning<TContext>()`,
    `AddSchemaProvisioning<TContext>()`, `AddMigrations<TContext>()`) return the builder without its key type, so call
