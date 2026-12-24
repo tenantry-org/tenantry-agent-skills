@@ -348,7 +348,7 @@ const CORE_PAGES = new Set([
 const PRO_PAGES = new Set([
   'index', 'audit-logging', 'background-jobs', 'changelog', 'compatibility', 'database-per-tenant',
   'database-providers', 'getting-started', 'hangfire', 'health-checks', 'installation', 'licensing', 'masstransit',
-  'migration-orchestration', 'mixed-mode', 'quartz', 'rebus', 'schema-per-tenant', 'telemetry', 'tenant-lifecycle',
+  'migration-orchestration', 'mixed-mode', 'moving-a-tenant', 'quartz', 'rebus', 'schema-per-tenant', 'telemetry', 'tenant-lifecycle',
   'testing', 'troubleshooting',
 ]);
 
