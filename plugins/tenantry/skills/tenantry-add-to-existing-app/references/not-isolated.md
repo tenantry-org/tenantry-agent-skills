@@ -20,24 +20,29 @@ Raw SQL with the tenant added:
 ```csharp
 public sealed class OrderTotals(AppDbContext db, ITenantContext<Guid> tenants)
 {
-    public Task<List<decimal>> TotalsAsync(CancellationToken ct) =>
-        db.Database
-            .SqlQuery<decimal>($"""SELECT "Total" FROM "Orders" WHERE "TenantId" = {tenants.CurrentTenantId}""")
+    public Task<List<decimal>> TotalsAsync(CancellationToken ct)
+    {
+        var tenantId = tenants.RequiredTenant.TenantId;
+        return db.Database
+            .SqlQuery<decimal>($"""SELECT "Total" FROM "Orders" WHERE "TenantId" = {tenantId}""")
             .ToListAsync(ct);
+    }
 }
 ```
 
-Check `tenants.HasTenant` first where the code can run without a tenant: `CurrentTenantId` is then the key type's
-default, which matches no rows but does not throw.
+`RequiredTenant` throws `TenantNotResolvedException` when no tenant is current. `CurrentTenantId` would give the key
+type's default there instead, which matches no rows and does not throw.
 
-Tenantry's analyzers report both: raw SQL on `Database` as TNY1003 (info) and `IgnoreQueryFilters()` on a
-tenant-owned entity as TNY1002 (a warning). Where the code is meant to cross tenants, silence the one occurrence with
-a reason (`#pragma warning disable TNY1002 // the admin report counts every tenant's orders`); otherwise fix it.
+Tenantry's analyzers report both: raw SQL on `Database` as TNY1003 (info) and `IgnoreQueryFilters()` on a query
+that reads a tenant-owned entity as TNY1002 (a warning). Where the code is meant to cross tenants, silence the one
+occurrence with a reason (`#pragma warning disable TNY1002 // the admin report counts every tenant's orders`);
+otherwise fix it.
 
-`IgnoreQueryFilters()` removes every filter on that query. On EF Core 10, remove only the tenant filter and keep your
-own (soft delete, say):
+`IgnoreQueryFilters()` removes every filter on that query. On EF Core 10 or later, remove only the tenant filter and
+keep your own (soft delete, say):
 
 ```csharp
+using Microsoft.EntityFrameworkCore;
 using Tenantry.EfCore;
 
 #pragma warning disable TNY1002 // the admin report reads every tenant's orders

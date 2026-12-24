@@ -37,7 +37,7 @@ builder.Services.AddDbContext<AppDbContext>(options => options
   keeps the schema of the tenant current when its model was built; used under another tenant it throws
   `TenantIsolationViolationException` (`TenantSchemaMismatch`). Create a context per tenant, in its scope.
 - The schema-per-tenant context cannot be pooled: `AddDbContextPool`, `AddPooledDbContextFactory` and
-  `AddDbContextPerTenantDatabase(..., pooled: true)` throw. Use `AddDbContext` or `AddDbContextFactory`.
+  `AddDbContextPerTenantDatabase` with `Pooled = true` throw. Use `AddDbContext` or `AddDbContextFactory`.
 - With more than one context that calls `UseTenantry()`, list those that get the schema:
   `o.Contexts.Add(typeof(AppDbContext))`. With none listed, the host refuses to start.
 - EF Core compiles a model per schema. Pro keeps `MaxCachedSchemas` (500) schemas and `MaxCompiledQueriesPerSchema`

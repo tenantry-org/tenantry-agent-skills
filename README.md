@@ -17,6 +17,19 @@ and [AGENTS.md](AGENTS.md) has the same guidance in one file for agents that rea
 | [`tenantry-audit-isolation`](plugins/tenantry/skills/tenantry-audit-isolation/SKILL.md) | Review an app that uses Tenantry for isolation gaps, with findings by file and line |
 | [`tenantry-pro`](plugins/tenantry/skills/tenantry-pro/SKILL.md) | Decide when Tenantry Pro, the paid package, applies, and set up each of its features |
 
+## Versions
+
+The skills are for Tenantry Core and Tenantry Pro 0.8 and later.
+
+Every skill tells the agent to check the Tenantry version a project uses and to upgrade a project on 0.7 or earlier
+first: 0.7 and earlier have isolation gaps that 0.8 fixes, and some names the skills use do not exist in them
+([changelog](https://github.com/tenantry-org/tenantry-core/blob/master/CHANGELOG.md)). Every `dotnet add package`
+line pins `--version 0.8.0`, which makes NuGet install the release the skills are written for rather than whatever is
+newest. Once that succeeds, the skills tell the agent to update to the newest 0.8.x patch.
+
+When Tenantry releases a new minor version, a pull request here moves the skills to its X.Y.0. A patch needs no
+change.
+
 ## Install in Claude Code
 
 From your shell:
@@ -70,28 +83,16 @@ that format is accepted.
 For agents that read only an `AGENTS.md` (or `CLAUDE.md`), either point them at this repository's
 [AGENTS.md](AGENTS.md), or copy the short block at its end into your project's own file.
 
-## Versions
+## Reporting a mistake
 
-The skills are for Tenantry Core and Tenantry Pro 0.7 and later.
+If a skill tells an agent something that is wrong, or that does not work when followed, open an issue at
+https://github.com/tenantry-org/tenantry-agent-skills/issues with the skill's name, the Tenantry version, what the
+agent did and what happened. Problems with Tenantry itself go to
+https://github.com/tenantry-org/tenantry-core/issues.
 
-Every skill tells the agent to check the Tenantry version a project uses and to upgrade a project on 0.6 or earlier
-first: 0.6 has isolation gaps that 0.7 fixes, and some names the skills use do not exist in it
-([changelog](https://github.com/tenantry-org/tenantry-core/blob/master/CHANGELOG.md)). Every `dotnet add package`
-line pins `--version 0.7.0`, which makes NuGet install the release the skills are written for rather than whatever is
-newest. Once that succeeds, the skills tell the agent to update to the newest 0.7.x patch.
+## Maintaining the skills
 
-When Tenantry releases a new minor version, a pull request here moves the skills to its X.Y.0, which both Tenantry
-Core and Tenantry Pro publish. A patch needs no change, since the skills already tell the agent to update to the
-newest patch. The `update-version` workflow takes the minor version of the newest stable Tenantry.Core on nuget.org,
-or of the version a Tenantry Pro release gives, and compares its X.Y.0 with the release the skills target, in
-`scripts/tenantry-version.txt`. When it is newer, the workflow changes that file, every mention of the old version
-(which covers each pin) and each skill's `tenantry-version` to the new one, copies Tenantry Core's removed names into
-`scripts/removed-names.txt`, and runs both checks. The pull request reports their output. It opens as a draft when
-something needs rewriting by hand, such as a removed name the skills still use or lines that still name the old minor
-version. Tenantry Pro's removed names are in a private repository, so the Pro part of `scripts/removed-names.txt` is
-copied by hand after each Pro release.
-
-## Checking the skills
+### Checks
 
 ```bash
 node scripts/validate.mjs
@@ -122,37 +123,48 @@ scripts/check-snippets.sh
 ```
 
 builds every C# block in the skills and AGENTS.md against the Tenantry packages, with the .NET 10 SDK, and reports
-errors at the block's line. Tenantry's TNY1001 and TNY1002 warnings are errors there, so an example that crosses
-tenants on purpose says so with a `#pragma warning disable` and a reason. The build cannot catch a resolver without an
-access validator, since TNY2001 reports nothing once any block in the one project adds a validator; the per-block
-check in `validate.mjs` covers that. It builds against the release the skills target from nuget.org, or a folder
-of packages in `TENANTRY_CORE_PACKAGES`. The tenantry-pro skill's blocks are built only when `TENANTRY_PRO_PACKAGES`
-names a folder of Pro packages, as Pro is on a private feed. A block marked `csharp no-compile` is skipped (another
-library's code, or a signature shown for its shape).
+errors at the block's line. Tenantry's TNY1001, TNY1002 and TNY1004 warnings are errors there, so an example that
+crosses tenants on purpose says so with a `#pragma warning disable` and a reason. The build cannot catch a resolver
+without an access validator, since TNY2001 reports nothing once any block in the one project adds a validator; the
+per-block check in `validate.mjs` covers that. It builds against the release the skills target from nuget.org, or a
+folder of packages in `TENANTRY_CORE_PACKAGES`. The tenantry-pro skill's blocks are built only when
+`TENANTRY_PRO_PACKAGES` names a folder of Pro packages, as Pro is on a private feed. A block marked `csharp no-compile`
+is skipped (another library's code, or a signature shown for its shape). A block that starts with using directives is
+built with only those, as a reader's file would be, so one that leaves out a namespace it needs fails. Any other block
+is a fragment, and is built with the using directives of the other blocks on its page and the `Tenantry` and
+`Microsoft.EntityFrameworkCore` namespaces (and `Tenantry.Pro` in the tenantry-pro skill).
 
-CI runs both on every push and pull request, and each Monday, along with `shellcheck -S warning` on `scripts/*.sh`.
-While the docs tags or packages of the release the skills target are not published, the docs headings are checked by
-page name only and the code blocks are not built; each check prints a notice and starts checking on its own once they
-are. `claude plugin validate .` runs Claude Code's own checks.
+CI runs both on every push to master or a `tenantry-X.Y` branch, on every pull request and each Monday, along with
+`shellcheck -S warning` on `scripts/*.sh`. While the docs tags of the release the skills target are not published,
+the docs headings are checked by page name only. While its packages are not on nuget.org, the code blocks are built
+against its newest prerelease there, and are not built if it has none. Each check prints a notice and checks against
+the release on its own once it is out. `claude plugin validate .` runs Claude Code's own checks.
 
-`.github/workflows/update-version.yml` opens the pull requests described under [Versions](#versions). It looks each
-day for a new minor of Tenantry Core on nuget.org, and can be run by hand. A daily run leaves a pull request it opened
-before as it is; a run by hand builds it afresh from master. A pull request opened with the workflow's token starts no
-other workflow, so the workflow runs both checks itself. It needs the repository's Actions setting that allows GitHub
-Actions to create pull requests. Once someone pushes to the pull request's branch, later runs leave that branch alone.
+### Moving to a new Tenantry release
+
+`.github/workflows/update-version.yml` takes the minor version of the newest stable Tenantry.Core on nuget.org and
+compares its X.Y.0 with the release the skills target, in `scripts/tenantry-version.txt`. When it is newer, the
+workflow changes that file, every mention of the old version (which covers each pin) and each skill's
+`tenantry-version` to the new one, copies Tenantry Core's removed names into `scripts/removed-names.txt`, runs both
+checks, and opens a pull request that reports their output. The pull request opens as a draft when something needs
+rewriting by hand, such as a removed name the skills still use or lines that still name the old minor version.
+Tenantry Pro's removed names are in a private repository, so the Pro part of `scripts/removed-names.txt` is copied by
+hand after each Pro release.
+
+The workflow looks for a new minor each day, and can be run by hand. A daily run leaves a pull request it opened before
+as it is; a run by hand builds it afresh from master. A pull
+request opened with the workflow's token starts no other workflow, so the workflow runs both checks itself. It needs
+the repository's Actions setting that allows GitHub Actions to create pull requests. Once someone pushes to the pull
+request's branch, later runs leave that branch alone.
 
 The skills for a new minor can be written ahead of its release on a branch named `tenantry-X.Y`, as `tenantry-0.8` is
-for 0.8.0. Merge master into that branch whenever master moves on, and fast-forward master to it just before or just
-after the release reaches nuget.org. The workflow then finds `scripts/tenantry-version.txt` already at X.Y.0 and opens
-nothing. If its pull request opened first, close it and fast-forward anyway, since that pull request only puts the new
-numbers into the old text.
-
-## Reporting a mistake
-
-If a skill tells an agent something that is wrong, or that does not work when followed, open an issue at
-https://github.com/tenantry-org/tenantry-agent-skills/issues with the skill's name, the Tenantry version, what the
-agent did and what happened. Problems with Tenantry itself go to
-https://github.com/tenantry-org/tenantry-core/issues.
+for 0.8.0. Merge master into that branch whenever master moves on, Dependabot's updates included, so that master stays
+an ancestor of it and can be fast-forwarded: `git merge-base --is-ancestor master tenantry-X.Y` exits 0 when it is.
+Fast-forward master to the branch once Tenantry Core's X.Y.0 is on nuget.org and Tenantry Pro's X.Y.0 is on the
+package feed at tenantry.dev, as the tenantry-pro skill tells users to install Pro's X.Y.0 from that feed. If the
+workflow has not run by then, it finds `scripts/tenantry-version.txt` already at X.Y.0 and opens nothing. If its pull
+request opened first, close it and fast-forward anyway, since that pull request only puts the new numbers into the old
+text.
 
 ## Licence
 

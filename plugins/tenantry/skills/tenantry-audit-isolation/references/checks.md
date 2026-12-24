@@ -6,7 +6,10 @@ otherwise. `grep -rn --include='*.cs'` is shown; use whatever search tool you ha
 ## 1. Every context with tenant-owned entities calls `UseTenantry()`
 
 Search: `AddDbContext`, `AddDbContextPool`, `AddDbContextFactory`, `AddPooledDbContextFactory`, `OnConfiguring`,
-`new DbContextOptionsBuilder`, `AddDbContextPerTenantDatabase`.
+`new DbContextOptionsBuilder`, `AddDbContextPerTenantDatabase`. The build reports an `AddDbContext`,
+`AddDbContextPool`, `AddDbContextFactory` or `AddPooledDbContextFactory`, a provider's shortcut (`AddSqlServer<T>`,
+`AddNpgsql<T>`) or .NET Aspire's (`AddNpgsqlDbContext<T>`) without `UseTenantry()` as TNY1004, but not one whose options
+are handed to other code. Search for these anyway.
 
 - High: a registration, factory or `OnConfiguring` for a context that has tenant-owned entity types, whose options do
   not call `.UseTenantry()`. Queries are unfiltered and saves unchecked.
@@ -40,12 +43,13 @@ Search: `SqlQuery`, `SqlQueryRaw`, `ExecuteSql`, `ExecuteSqlRaw`, `ExecuteSqlInt
 `.QueryFirst`, `.QuerySingle` (Dapper).
 
 - High: SQL that reads or changes a tenant-owned table without a `TenantId` predicate bound to the current tenant
-  (`ITenantContext<TKey>.CurrentTenantId`).
+  (`ITenantContext<TKey>.RequiredTenant.TenantId`, or `CurrentTenantId`).
 - High: a `TenantId` predicate whose value comes from request input (a route value, the body) rather than the current
   tenant.
 - Not a finding: `FromSql`, `FromSqlRaw` or `FromSqlInterpolated` on a tenant-owned entity: EF Core applies the tenant
   filter over it.
-- Medium: tenant SQL that runs where the tenant may be absent without checking `HasTenant`.
+- Medium: tenant SQL that runs where the tenant may be absent without checking `HasTenant` or reading
+  `RequiredTenant`, which throws when no tenant is current.
 
 ## 4. `IgnoreQueryFilters()`
 
@@ -53,8 +57,8 @@ Search: `IgnoreQueryFilters`.
 
 - High: used in code a tenant's user can reach (an endpoint without an admin authorization policy), or followed by
   `ExecuteUpdate` or `ExecuteDelete` outside deliberate maintenance code.
-- Medium: used where only another filter should be removed; on EF Core 10, `IgnoreQueryFilters([TenantryQueryFilters.Tenant])`
-  or naming your own filter is narrower.
+- Medium: used where only another filter should be removed; on EF Core 10 or later,
+  `IgnoreQueryFilters([TenantryQueryFilters.Tenant])` or naming your own filter is narrower.
 - Check shared helpers and repositories that return `IQueryable` with the filters already removed.
 
 ## 5. Resolution and access validation
@@ -65,9 +69,11 @@ Read the `AddTenantry` call.
   whose value the caller controls, with no `ValidateTenantAccessByClaim`, `ValidateTenantAccess(...)` or
   `ValidateTenantAccess<T>()`. Any caller can choose any tenant.
 - High: `ResolveFromQueryString` outside development.
-- High: `ResolveFromClaim` before a header resolver when tokens can lack the claim and nothing validates the header's
-  tenant, so anonymous callers name a tenant by header.
-- Medium: `ResolveFromClaim` with tokens that list several tenants: it takes the first claim only.
+- High: `ResolveFromClaim` before a header resolver when tokens can lack the claim or carry it more than once, and
+  nothing validates the header's tenant: such a token resolves no tenant from the claim, so the caller names one by
+  header.
+- Medium: `ResolveFromClaim` alone with tokens that list several tenants: those callers get no tenant. Use
+  `ResolveFromHeader` with `ValidateTenantAccessByClaim` instead.
 - Medium: an access validator that compares a claim with a slug or name rather than the tenant id, or uses
   `HasClaim` on a claim that holds a JSON array.
 - High: `ResolveFromPropagationHeader` with an `isTrustedCaller` check that accepts callers outside your services.
@@ -87,12 +93,25 @@ Read `Program.cs` (or `Startup.Configure`).
 - High: `AllowMissingTenant()` on an endpoint that writes tenant data through maintenance code or raw SQL.
 - Low: without `UseTenantResolution()`, `UseTenantry()` before `UseAuthorization()` when no authorization policy reads
   the tenant: an anonymous caller gets 403 instead of 401.
+- High: SignalR messages that reach other tenants: `Clients.All`, `Clients.Others`, `Clients.Group(name)` with a name that
+  does not include the tenant's id, or `Clients.User(id)` where user ids are unique only within a tenant, in a hub or
+  through `IHubContext`. The current tenant does not limit who receives a message. The same goes for GraphQL subscription
+  topics without the tenant's id ([GraphQL](https://tenantry.dev/docs/core/graphql)).
+- Medium: SignalR hubs (`AddSignalR`, `MapHub`) without `options.AddTenantry()` in `AddSignalR(...)` or
+  `AddHubOptions<THub>(...)`, or Blazor Server (`AddInteractiveServerComponents()`) without `.AddTenantry()` after it.
+  The tenant is checked once, when the connection opens, so a tenant suspended or deleted later keeps working over the
+  connections it has open
+  ([SignalR and Blazor Server](https://tenantry.dev/docs/core/aspnetcore-integration#signalr-and-blazor-server)).
 
 With `UseTenantResolution()` (authentication settings per tenant, https://tenantry.dev/docs/core/authentication-per-tenant):
 
 - High: `UseAuthorization()`, or middleware of your own that calls `IAuthorizationService`, between
-  `UseTenantResolution()` and `UseTenantry()`: authorization sees a tenant the validators have not checked. (Tenantry
-  0.7 refuses to start with `UseAuthorization()` there, and logs event 1013 for authorization added another way.)
+  `UseTenantResolution()` and `UseTenantry()`: authorization sees a tenant the validators have not checked.
+  (Tenantry 0.7 and later refuse to start with `UseAuthorization()` there, and log event 1013 for authorization added
+  another way.)
+- High: a `tenant_id` claim kept from an identity provider that a tenant runs (`Configure<OpenIdConnectOptions>` in
+  `ConfigurePerTenant` sets the `Authority`, and no `OnTicketReceived` calls `SetTenantClaim`). That tenant can put any
+  tenant in its tokens, and the validator believes it.
 - High: auth-time code that trusts the current tenant: `OnTokenValidated`, `OnValidatePrincipal`,
   `OnRefreshingPrincipal` or an `IClaimsTransformation` that grants claims, roles or permissions from the current
   tenant, writes as it, or renews or reissues a cookie with claims taken from it. The tenant is not yet checked then.
@@ -101,8 +120,8 @@ With `UseTenantResolution()` (authentication settings per tenant, https://tenant
   tenant with `Configure<CookieAuthenticationOptions>` in `ConfigurePerTenant`.
 - Medium: an `OnSigningOut` handler that treats every sign-out as one the user asked for (it revokes tokens or ends
   other sessions, say): Tenantry signs out every local cookie scheme when it refuses a signed-in user's tenant.
-- Medium: cookies issued with no `tenant_id` claim, or no validator that checks it: a cookie from one tenant decrypts
-  on every other.
+- Medium: cookies issued with no `tenant_id` claim, or no validator that checks it, or the same data protection keys for
+  every tenant: a cookie from one tenant decrypts on every other.
 
 ## 7. Work outside requests
 
@@ -135,7 +154,11 @@ Search: `ConfigureEfCoreIsolation`, `OnMissingTenant`, `MissingTenantBehavior`.
 ## 9. String tenant ids and the collation
 
 With `string` keys, read the `TenantId` columns' collation (the migrations, `UseCollation`, the database's default)
-and how the store lists tenants. Details: https://tenantry.dev/docs/core/efcore-integration#string-tenant-ids-and-the-databases-collation
+and how the store lists tenants. On SQL Server and MySQL, warning 2007 (`StringTenantIdCollation`) in the app's logs
+names the tenant-owned tables where no collation is set for `TenantId`, its table or the model. Where the app turns it
+off with `IgnoreWarnings(TenantryWarnings.StringTenantIdCollation)`, check that the store keeps the ids distinct
+under the collation.
+Details: https://tenantry.dev/docs/core/efcore-integration#string-tenant-ids-and-the-databases-collation
 
 - High: two tenant ids the collation takes for one another (`acme` and `ACME` under SQL Server's or MySQL's default,
   case-insensitive collation; accents under MySQL's; trailing spaces on SQL Server under any collation). Each tenant's

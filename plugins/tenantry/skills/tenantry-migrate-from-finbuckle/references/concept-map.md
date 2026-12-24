@@ -107,7 +107,8 @@ whatever held them.
 
 ## What has no equivalent
 
-- Base path, session, static and remote authentication callback strategies: write an `ITenantResolver`, or use a
+- Base path, session, static and remote authentication callback strategies: write an `ITenantResolver` (its `RequiresUser` is
+  `true` only when it reads `HttpContext.User`), or use a
   `{tenant}` route value with `ResolveFromRouteValue()`. Nothing rewrites `PathBase`.
 - `BypassWhen` and `BypassWhenEndpointNotResolved`: put middleware that must skip resolution, such as static files,
   before `UseTenantry()`.
