@@ -66,4 +66,8 @@ connects to the database `UseConnectionStrings` returns, and schema tenants' mod
 - Migrations and health checks run per distinct database or schema, and once for the shared database's default schema
   for all `Shared` tenants.
 
+Tenantry does not move a tenant's data to another isolation. To move one that outgrew the shared database, follow
+https://tenantry.dev/docs/pro/moving-a-tenant, and never offboard a tenant to clear its old shared rows: that drops its
+new database.
+
 More: https://tenantry.dev/docs/pro/mixed-mode
