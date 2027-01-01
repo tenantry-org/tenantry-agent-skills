@@ -36,7 +36,7 @@ builder.Services.AddDbContext<AppDbContext>(options => options
 
 `--version 0.8.0` makes NuGet install 0.8.0 exactly, the lowest version that satisfies it. If the command fails with
 NU1102, stop and tell the user. Do not install an older version, and do not remove `--version`. Once it succeeds, update
-every Tenantry package to the newest 0.8.x patch: `dotnet list package --outdated` lists it, and
+every Tenantry package to the newest 0.8.x patch: `dotnet list package --outdated --highest-patch` lists it, and
 `dotnet add package <name> --version <that patch>` installs it.
 
 A host that serves web requests too keeps its one `AddTenantry` call; the same registration serves both. Register a

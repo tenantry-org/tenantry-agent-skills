@@ -10,7 +10,7 @@ Tenantry package to 0.8 before anything else: 0.7 and earlier have isolation gap
 here do not exist in them (https://github.com/tenantry-org/tenantry-core/blob/master/CHANGELOG.md). Add packages with
 `--version 0.8.0`, which makes NuGet install 0.8.0 exactly. If the command fails with NU1102, stop and tell the user;
 do not install an older version and do not remove `--version`. Once it succeeds, update every Tenantry package to the
-newest 0.8.x patch that `dotnet list package --outdated` lists.
+newest 0.8.x patch that `dotnet list package --outdated --highest-patch` lists.
 
 ## How Tenantry isolates data
 

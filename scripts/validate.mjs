@@ -392,6 +392,9 @@ if (coreRemovedNamesFile && existsSync(coreRemovedNamesFile)) {
 }
 
 function checkRemovedNames(file, line, number) {
+  // Without --highest-patch the command lists the newest release of any version, such as 0.9.
+  if (/dotnet list package --outdated(?! --highest-patch)/.test(line))
+    error(file, `line ${number} lists the newest release, not the newest patch: add --highest-patch`);
   // Tenantry 0.8 supports .NET 10 and later. A line may name an older version only to say it must be upgraded.
   if (file.includes(`${sep}plugins${sep}`)) {
     if (/\.NET (8|9)\b|\bnet(8|9)\.0\b/.test(line) && !/upgrade|move/i.test(line))

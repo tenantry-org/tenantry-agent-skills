@@ -9,7 +9,7 @@ https://tenantry.dev/docs/pro/installation for changes.
 1. A Tenantry Pro subscription. No GitHub account is involved.
 2. A feed token, created on the Pro access page (https://tenantry.dev/dashboard/pro). The page shows a token only
    once, so the user copies it straight away. One token per developer or CI system lets each be revoked on its own.
-3. The licence key, from the same page. It stays the same for as long as they use Pro.
+3. The licence key, from the same page. It never expires.
 
 The user creates the token and copies the key. Do not ask them to paste either into the conversation or into a file
 that is committed.

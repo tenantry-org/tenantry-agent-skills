@@ -2,19 +2,21 @@
 
 ## Which entities to mark
 
-Mark an entity when each of its rows belongs to one tenant. Leave it unmarked when every tenant must see the same rows.
+Make an entity tenant-owned when each of its rows belongs to one tenant. When every tenant must see the same rows, put
+`[SharedAcrossTenants]` (namespace `Tenantry`) on it, or Tenantry logs warning 2006, which names it. The attribute
+changes nothing in queries or saves.
 
-| Usually tenant-owned | Usually shared (unmarked) |
-|----------------------|---------------------------|
+| Usually tenant-owned | Usually shared |
+|----------------------|----------------|
 | Orders, invoices, projects, documents, users of one tenant | Countries, currencies, plans, product catalogues shared by all |
 | Child rows of those: order lines, comments, attachments | The tenant registry (`Organisation`, `Account`) |
 | Join entities with their own key or payload between tenant-owned types | Membership rows that say which tenants a user belongs to |
 
-An unmarked child of a tenant-owned entity is the most common gap: `db.OrderLines.ToListAsync()` returns every
-tenant's lines, even though `db.Orders` is filtered. Mark children too.
+A child of a tenant-owned entity left without `ITenantEntity<TKey>` is the most common gap: `db.OrderLines.ToListAsync()`
+returns every tenant's lines, even though `db.Orders` is filtered. Make children tenant-owned too.
 
-The isolation test lists the types left unmarked on purpose, so the decision is written down and a new entity that
-nobody marked fails the test.
+The isolation test lists the types shared on purpose, so the decision is written down and a new entity that nobody
+decided about fails the test.
 
 ## Marking an entity with no owner column
 

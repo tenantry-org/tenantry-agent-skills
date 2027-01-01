@@ -31,7 +31,7 @@ fixes. What changed: https://github.com/tenantry-org/tenantry-core/blob/master/C
 
    `--version 0.8.0` makes NuGet install 0.8.0 exactly, the lowest version that satisfies it. If the command fails with
    NU1102, stop and tell the user. Do not install an older version, and do not remove `--version`. Once it succeeds,
-   update every Tenantry package to the newest 0.8.x patch: `dotnet list package --outdated` lists it, and
+   update every Tenantry package to the newest 0.8.x patch: `dotnet list package --outdated --highest-patch` lists it, and
    `dotnet add package <name> --version <that patch>` installs it.
 3. Put what identifies each tenant's database on the tenant: a database name built from the id, or a connection
    string or secret name on your own descriptor type, read with `t.As<AppTenant>()`. Write the store as for a shared
@@ -43,7 +43,8 @@ fixes. What changed: https://github.com/tenantry-org/tenantry-core/blob/master/C
 5. For a web app, add resolution and access validation as for a shared database (header, subdomain or claim, plus a
    validator), and `app.UseTenantry()` after `app.UseAuthentication()`.
 6. Keep `ITenantEntity<TKey>` on the per-tenant entities if they have it. It is optional with a database per tenant,
-   and a second check: a connection string that points at the wrong database then shows no rows and refuses writes.
+   and a second check: in another tenant's database by mistake, queries show none of that tenant's rows, and its rows
+   cannot be changed or deleted. New rows are still inserted there, with the current tenant's `TenantId`.
 7. Add a design-time factory for `dotnet ef`, generate migrations, and apply them to every tenant's database as a
    deployment step: [references/migrations.md](references/migrations.md).
 8. Background work opens a tenant scope (`RunInScopeAsync(id, ...)`) exactly as with a shared database: see the
