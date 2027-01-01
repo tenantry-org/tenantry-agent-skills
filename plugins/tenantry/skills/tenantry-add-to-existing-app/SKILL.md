@@ -64,7 +64,7 @@ dotnet add package Tenantry.EfCore --version 0.8.0
 
 `--version 0.8.0` makes NuGet install 0.8.0 exactly, the lowest version that satisfies it. If the command fails with
 NU1102, stop and tell the user. Do not install an older version, and do not remove `--version`. Once it succeeds, update
-every Tenantry package to the newest 0.8.x patch: `dotnet list package --outdated` lists it, and
+every Tenantry package to the newest 0.8.x patch: `dotnet list package --outdated --highest-patch` lists it, and
 `dotnet add package <name> --version <that patch>` installs it.
 
 A separate project that holds only entities needs `Tenantry.Core` (for `ITenantEntity<TKey>`); one that calls
@@ -109,7 +109,8 @@ Mark endpoints that work without a tenant (health checks, sign-in, sign-up) with
 ## 6. Mark the tenant-owned entities
 
 Implement `ITenantEntity<TKey>` (or derive from `TenantEntity<TKey>`) on every entity whose rows belong to one tenant,
-including child rows such as order lines: an unmarked child is shared, so its set returns every tenant's rows. Leave
+including child rows such as order lines: a child without it is shared, so its set returns every tenant's rows. Put
+`[SharedAcrossTenants]` on each entity every tenant shares, or warning 2006 names it. Leave
 `TenantId` unset in your code; Tenantry stamps it on insert. Mapping an existing owner column, owned types, join
 entities and indexes are in [references/entities-and-migrations.md](references/entities-and-migrations.md).
 

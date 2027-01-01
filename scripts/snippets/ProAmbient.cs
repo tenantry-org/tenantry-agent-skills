@@ -71,6 +71,6 @@ public class AuditDbContext(DbContextOptions<AuditDbContext> options) : DbContex
 
 public sealed class MyDatabaseAuditStore : Tenantry.Pro.EfCore.IAuditStore
 {
-    public Task SaveAsync(DbContext context, IReadOnlyList<Tenantry.Pro.EfCore.AuditEntry> entries,
-        CancellationToken cancellationToken = default) => Task.CompletedTask;
+    public Task SaveAsync(Tenantry.Pro.EfCore.AuditBatch batch, CancellationToken cancellationToken = default) =>
+        Task.CompletedTask;
 }

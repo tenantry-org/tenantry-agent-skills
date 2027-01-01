@@ -29,12 +29,14 @@ List every entity type of each context (the `DbSet` properties, `modelBuilder.En
   directly (`db.OrderLines`, `db.Set<OrderLine>()`) or that an endpoint can write. Its set returns every tenant's rows.
 - Medium: the same type reached only through a filtered parent's navigation today.
 - High: a type with a `TenantId` property that does not implement the interface: it looks isolated and is not.
-  Not a finding: the tenant registry entity, whose `TenantId` is its own key (it must stay unmarked, see below), and
+  Not a finding: the tenant registry entity, whose `TenantId` is its own key (it must not be tenant-owned, see below), and
   membership or access tables that say which tenants a user may use and are read with no tenant current.
 - High: the tenant registry entity implements `ITenantEntity<TKey>` (no tenant can ever be resolved), or a membership
   table is tenant-owned when the access validator reads it with no tenant current.
-- Low: no test or `OnUnmarkedEntityType` setting lists the types shared on purpose, so a new unmarked type would go
-  unnoticed. Suggest the `FindUnisolatedEntityTypes` test from the `tenantry-add-to-existing-app` skill.
+- Low: nothing refuses a new type that is neither tenant-owned nor marked as shared. By default Tenantry only logs
+  warning 2006, which names each. Suggest the `FindUnisolatedEntityTypes` test from the `tenantry-add-to-existing-app`
+  skill, or `OnUnmarkedEntityType = UnmarkedEntityTypeBehavior.Reject`. With `Reject`, every shared type in a context
+  that also has tenant-owned types needs `[SharedAcrossTenants]`, the tenant registry included, or the context throws.
 
 ## 3. Raw SQL and connections
 

@@ -47,13 +47,17 @@ public sealed class HttpAuditContextProvider(IHttpContextAccessor http) : IAudit
 ## Where entries go
 
 The default store writes each entry to the log. To persist them, implement `IAuditStore` and register it after
-`AddAuditLogging()`; it can be scoped and use a `DbContext` of its own:
+`AddAuditLogging()`. Its one method, `SaveAsync(AuditBatch batch, CancellationToken cancellationToken)`, gets the saved
+changes in `batch.Entries`. It can be scoped and use a `DbContext` of its own:
 
 ```csharp
 builder.Services.AddDbContext<AuditDbContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("AppDb")));
 builder.Services.AddScoped<IAuditStore, MyDatabaseAuditStore>();
 ```
+
+An entry's `TenantId` is the tenant that was current when the change was saved, and its `EntityTenantId` the tenant that
+owns the changed row, or null for a shared row. They differ where an administrator changes another tenant's row.
 
 By default (`AuditTiming.AfterCommit`) the store receives a save's entries after its changes commit, and entries of a
 save or transaction that rolls back are discarded. A context that does not call `UseTenantry()` is not audited.

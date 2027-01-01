@@ -55,7 +55,7 @@ Decide these with the user before writing code, and keep the answers in the READ
    `@0.8.0` and `--version 0.8.0` make NuGet install 0.8.0 exactly. If either command cannot find 0.8.0
    (`dotnet add package` fails with NU1102), stop and tell the user. Do not install an older version, and do not remove
    the version. Once it succeeds, update every Tenantry package to the newest 0.8.x patch:
-   `dotnet list package --outdated` lists it, and `dotnet add package <name> --version <that patch>` installs it.
+   `dotnet list package --outdated --highest-patch` lists it, and `dotnet add package <name> --version <that patch>` installs it.
 
 2. Write the entities. Tenant-owned ones derive from `TenantEntity<TKey>` or implement `ITenantEntity<TKey>`; shared
    ones (reference data, the tenant registry) implement nothing. Lead composite indexes with `TenantId`, and make
@@ -74,7 +74,8 @@ types to the user's domain.
 ## Rules to keep from the start
 
 - Never ship header, subdomain or route resolution without an access validator: any caller could choose any tenant.
-- Mark every entity whose rows belong to a tenant, child rows included; unmarked entities are shared by design.
+- Implement `ITenantEntity<TKey>` on every entity whose rows belong to a tenant, child rows included, and put
+  `[SharedAcrossTenants]` on the others: Tenantry logs warning 2006 for an entity with neither, and shares it.
 - Never set `TenantId` in application code; Tenantry stamps it on insert.
 - Background work opens a tenant scope (`ITenantScopeFactory<TKey>.RunInScopeAsync(id, ...)`); see the
   `tenantry-non-http` skill.
